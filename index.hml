@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>2-Player Shooter</title>
+  <style>
+    body {
+      margin: 0;
+      background: #222;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      margin: 0 auto;
+      background: #87CEEB;
+      border: 4px solid #111;
+    }
+    #hud {
+      color: white;
+      font-family: monospace;
+      text-align: center;
+      margin-top: 8px;
+    }
+  </style>
+</head>
+<body>
+<canvas id="game" width="800" height="500"></canvas>
+<div id="hud">Player 1: WASD + F | Player 2: Arrow Keys + /</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+const GRAVITY = 0.6;
+const JUMP = -10;
+const FRICTION = 0.8;
+const GROUND = canvas.height - 40;
+
+const weapons = [
+  { name: 'Pistol', speed: 8, rate: 500, color: 'white' },
+  { name: 'Shotgun', speed: 6, rate: 1000, spread: 5, pellets: 4, color: 'orange' },
+  { name: 'Sniper', speed: 14, rate: 1500, color: 'red' },
+];
+
+const stages = ['#87CEEB', '#FFC0CB', '#98FB98', '#B0E0E6'];
+
+let keys = {};
+
+let players = [
+  {
+    x: 100, y: GROUND - 50,
+    vx: 0, vy: 0,
+    color: 'red',
+    controls: { left: 'a', right: 'd', jump: 'w', shoot: 'f' },
+    bullets: [],
+    hp: 3,
+    canShoot: true,
+    weapon: randomWeapon()
+  },
+  {
+    x: 650, y: GROUND - 50,
+    vx: 0, vy: 0,
+    color: 'blue',
+    controls: { left: 'ArrowLeft', right: 'ArrowRight', jump: 'ArrowUp', shoot: '/' },
+    bullets: [],
+    hp: 3,
+    canShoot: true,
+    weapon: randomWeapon()
+  }
+];
+
+function randomWeapon() {
+  return { ...weapons[Math.floor(Math.random() * weapons.length)] };
+}
+
+function resetGame() {
+  players[0].x = 100;
+  players[1].x = 650;
+  players.forEach(p => {
+    p.y = GROUND - 50;
+    p.vx = 0;
+    p.vy = 0;
+    p.hp = 3;
+    p.weapon = randomWeapon();
+    p.canShoot = true;
+    p.bullets = [];
+  });
+  canvas.style.background = stages[Math.floor(Math.random() * stages.length)];
+}
+
+document.addEventListener('keydown', e => keys[e.key] = true);
+document.addEventListener('keyup', e => keys[e.key] = false);
+
+function updatePlayer(p, other) {
+  // Movement
+  if (keys[p.controls.left]) p.vx = -5;
+  if (keys[p.controls.right]) p.vx = 5;
+
+  // Jump
+  if (keys[p.controls.jump] && p.y >= GROUND - 50) {
+    p.vy = JUMP;
+  }
+
+  // Gravity
+  p.vy += GRAVITY;
+
+  // Apply motion
+  p.x += p.vx;
+  p.y += p.vy;
+
+  // Boundaries
+  if (p.x < 0) p.x = 0;
+  if (p.x > canvas.width - 30) p.x = canvas.width - 30;
+
+  // Ground
+  if (p.y > GROUND - 50) {
+    p.y = GROUND - 50;
+    p.vy = 0;
+  }
+
+  // Friction
+  p.vx *= FRICTION;
+
+  // Shooting
+  if (keys[p.controls.shoot] && p.canShoot) {
+    shoot(p, other);
+    p.canShoot = false;
+    setTimeout(() => p.canShoot = true, p.weapon.rate);
+  }
+
+  // Update bullets
+  p.bullets.forEach((b, i) => {
+    b.x += b.vx;
+    if (
+      b.x > other.x && b.x < other.x + 30 &&
+      b.y > other.y && b.y < other.y + 50
+    ) {
+      other.hp--;
+      p.bullets.splice(i, 1);
+      if (other.hp <= 0) {
+        alert(`${p.color.toUpperCase()} wins!`);
+        resetGame();
+      }
+    } else if (b.x < 0 || b.x > canvas.width) {
+      p.bullets.splice(i, 1);
+    }
+  });
+}
+
+function shoot(p, target) {
+  const dir = p.x < target.x ? 1 : -1;
+  const gun = p.weapon;
+
+  if (gun.pellets) {
+    for (let i = 0; i < gun.pellets; i++) {
+      let angle = (Math.random() - 0.5) * (gun.spread * Math.PI / 180);
+      let speedX = Math.cos(angle) * gun.speed * dir;
+      let speedY = Math.sin(angle) * gun.speed;
+      p.bullets.push({ x: p.x + 15, y: p.y + 25, vx: speedX, vy: speedY, color: gun.color });
+    }
+  } else {
+    p.bullets.push({ x: p.x + 15, y: p.y + 25, vx: dir * gun.speed, vy: 0, color: gun.color });
+  }
+}
+
+function drawPlayer(p) {
+  ctx.fillStyle = p.color;
+  ctx.fillRect(p.x, p.y, 30, 50);
+
+  // Gun info
+  ctx.fillStyle = "#000";
+  ctx.font = "12px monospace";
+  ctx.fillText(p.weapon.name, p.x - 5, p.y - 5);
+
+  // Health
+  for (let i = 0; i < p.hp; i++) {
+    ctx.fillStyle = "white";
+    ctx.fillRect(p.x + i * 10, p.y - 20, 8, 8);
+  }
+
+  // Bullets
+  p.bullets.forEach(b => {
+    ctx.fillStyle = b.color;
+    ctx.fillRect(b.x, b.y, 6, 3);
+  });
+}
+
+function gameLoop() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  updatePlayer(players[0], players[1]);
+  updatePlayer(players[1], players[0]);
+
+  drawPlayer(players[0]);
+  drawPlayer(players[1]);
+
+  requestAnimationFrame(gameLoop);
+}
+
+resetGame();
+gameLoop();
+</script>
+</body>
+</html>
